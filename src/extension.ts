@@ -46,6 +46,7 @@ export function activate(context: vscode.ExtensionContext): void {
   fs.copyFileSync(path.join(context.extensionPath, 'out', 'server.js'), server);
 
   library = new Library(roots);
+  library.refresh();
   const bridge = startBridge(handle);
 
   context.subscriptions.push(
@@ -55,6 +56,12 @@ export function activate(context: vscode.ExtensionContext): void {
     tree,
     bridge,
     vscode.window.registerTreeDataProvider('ettme.saved', library),
+    // Always empty, so VS Code shows the setup text from package.json.
+    vscode.window.registerTreeDataProvider<never>('ettme.connect', {
+      getChildren: () => [],
+      getTreeItem: (item) => item,
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => library.refresh()),
     vscode.commands.registerCommand('ettme.delete', deleteWalkthrough),
     vscode.commands.registerCommand('ettme.replay', (folder: string, root: string) => open(folder, root)),
     vscode.commands.registerCommand('ettme.next', () => {
@@ -160,10 +167,7 @@ async function show(step: Step): Promise<void> {
 
   thread?.dispose();
   shown = range;
-  // The card sits under its anchor line. Under a long section it would be off screen, so put it on top.
-  const long = range.end.line - range.start.line >= 12 && range.start.line > 0;
-  const above = range.start.line - 1;
-  thread = controller.createCommentThread(uri, long ? new vscode.Range(above, 0, above, 0) : range, []);
+  thread = controller.createCommentThread(uri, range, []);
   thread.canReply = false;
   thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
   thread.label = tour.title;
@@ -174,7 +178,7 @@ async function show(step: Step): Promise<void> {
   decorate();
 
   // Keep a couple of lines of context above, leaving room for the explanation below.
-  const top = new vscode.Position(Math.max(range.start.line - (long ? 1 : 2), 0), 0);
+  const top = new vscode.Position(Math.max(range.start.line - 2, 0), 0);
   editor.revealRange(new vscode.Range(top, top), vscode.TextEditorRevealType.AtTop);
 
   seen.add(step);

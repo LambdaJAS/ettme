@@ -34,6 +34,7 @@ const addWindow = () => {
   fs.copyFileSync(path.join(windows, first), path.join(windows, 'second.json'));
 };
 let confirm;
+let hasSaved;
 const vscode = {
   Position, Range,
   ThemeColor: class {}, ThemeIcon: class {},
@@ -58,7 +59,7 @@ const vscode = {
   },
   commands: {
     registerCommand: (id, fn) => { commands[id] = fn; return disposable; },
-    executeCommand: async (id) => { executed.push(id); if (id === 'workbench.action.newWindow') addWindow(); },
+    executeCommand: async (id, key, value) => { executed.push(id); if (key === 'ettme.hasSaved') hasSaved = value; if (id === 'workbench.action.newWindow') addWindow(); },
   },
   workspace: {
     fs: { delete: async (uri) => fs.rmSync(uri.fsPath, { recursive: true }) },
@@ -123,6 +124,8 @@ const write = (name, value) => {
   };
   const show = () => call('show_walkthrough', { folder: '.ettme/walkthroughs/demo' });
 
+  assert.strictEqual(hasSaved, false);
+
   // Nothing is shown until the user has answered, and agent guesses do not count.
   assert((await show()).error.includes('start_walkthrough'));
   answer = { action: 'cancel' };
@@ -180,6 +183,7 @@ const write = (name, value) => {
   const [latest] = await call('get_walkthrough', {});
   assert.strictEqual(latest.title, 'T');
   await commands['ettme.replay'](latest.folder, project);
+  assert.strictEqual(hasSaved, true);
   assert(body().includes('### one'));
 
   // A new window is opened by an existing one, then the walkthrough is shown in it.
@@ -206,6 +210,7 @@ const write = (name, value) => {
   confirm = 'Delete';
   await commands['ettme.delete'](item);
   assert(!fs.existsSync(latest.folder));
+  assert.strictEqual(hasSaved, false);
   assert.strictEqual(card(), undefined);
 
   await client.close();

@@ -10,6 +10,8 @@ export class Library implements vscode.TreeDataProvider<vscode.TreeItem> {
   constructor(private readonly roots: () => string[]) {}
 
   refresh(): void {
+    // The sidebar words itself differently once there is something to replay.
+    vscode.commands.executeCommand('setContext', 'ettme.hasSaved', this.getChildren().length > 0);
     this.changed.fire();
   }
 

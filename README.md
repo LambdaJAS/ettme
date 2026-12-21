@@ -26,7 +26,7 @@ ettme opens the right file, highlights the section and shows the explanation ben
 ## Setup
 
 1. Install ettme and open your project.
-2. Open the ettme sidebar and click **Copy MCP config**.
+2. Open the ettme sidebar and click **Copy MCP config** under **Connect**.
 3. Paste it to your agent and ask it to add the server.
 
 For Claude Code you can instead run:

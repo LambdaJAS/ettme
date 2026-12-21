@@ -122,13 +122,6 @@
           "when": "false"
         }
       ],
-      "view/title": [
-        {
-          "command": "ettme.copyConfig",
-          "group": "navigation",
-          "when": "view == ettme.outline"
-        }
-      ],
       "view/item/context": [
         {
           "command": "ettme.delete",
@@ -179,12 +172,20 @@
     "views": {
       "ettme": [
         {
+          "id": "ettme.connect",
+          "name": "Connect",
+          "icon": "$(plug)"
+        },
+        {
           "id": "ettme.outline",
-          "name": "Walkthrough"
+          "name": "Walkthrough",
+          "icon": "media/sidebar.svg"
         },
         {
           "id": "ettme.saved",
-          "name": "Saved"
+          "name": "Saved",
+          "icon": "$(history)",
+          "when": "ettme.hasSaved"
         }
       ]
     },
@@ -196,14 +197,24 @@
         {
           "id": "ettme",
           "title": "ettme",
-          "icon": "media/play.svg"
+          "icon": "media/sidebar.svg"
         }
       ]
     },
     "viewsWelcome": [
       {
+        "view": "ettme.connect",
+        "contents": "Connect your agent once.\n[Copy MCP config](command:ettme.copyConfig)\nPaste it to your agent and ask it to add the server."
+      },
+      {
         "view": "ettme.outline",
-        "contents": "Connect your agent once:\n[Copy MCP config](command:ettme.copyConfig)\n\nThen ask it:\n\"Use ettme to walk me through how X works.\""
+        "when": "ettme.hasSaved",
+        "contents": "Select a walkthrough under Saved, or ask your agent for a new one:\n\n\"Use ettme to walk me through how X works.\""
+      },
+      {
+        "view": "ettme.outline",
+        "when": "!ettme.hasSaved",
+        "contents": "No walkthroughs yet. Add ettme to your agent using Connect, then ask it:\n\n\"Use ettme to walk me through how X works.\""
       }
     ]
   },
