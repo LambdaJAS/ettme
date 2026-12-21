@@ -2,7 +2,7 @@
   "name": "ettme",
   "displayName": "ettme",
   "description": "AI agent code walkthroughs inside VS Code",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "LambdaJAS",
   "license": "MIT",
   "repository": {
