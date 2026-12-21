@@ -12,6 +12,9 @@ import { Settings } from './settings';
 import { FILL, STYLES } from './styles';
 import { Step, Tour, locate, nextStep, previousStep } from './tour';
 
+// The blank page that outdated steps are shown on.
+const OUTDATED = 'ettme-outdated';
+
 let controller: vscode.CommentController;
 let thread: vscode.CommentThread | undefined;
 let highlight: vscode.TextEditorDecorationType;
@@ -74,6 +77,7 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage('MCP config copied. Paste it to your agent and ask it to add the server.');
     }),
     vscode.window.onDidChangeVisibleTextEditors(decorate),
+    vscode.workspace.registerTextDocumentContentProvider(OUTDATED, { provideTextDocumentContent: () => '' }),
     vscode.window.onDidChangeActiveColorTheme(applySettings),
     vscode.commands.registerCommand('ettme.settings', () => openPage(context.extensionUri)),
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -146,7 +150,7 @@ async function handle(request: Request): Promise<unknown> {
 
 /** Shows a saved walkthrough from its first step. */
 async function open(folder: string, root: string): Promise<void> {
-  const loaded = load(folder, root);
+  const loaded = load(folder, root, true);
   if (!loaded.tour) {
     const message = `ettme cannot show this walkthrough: ${loaded.errors[0]}`;
     vscode.window.showErrorMessage(message);
@@ -183,22 +187,29 @@ async function deleteWalkthrough(item: vscode.TreeItem): Promise<void> {
 async function show(step: Step): Promise<void> {
   if (!tour) return;
   current = step;
-  const uri = vscode.Uri.file(step.file);
-  const document = await vscode.workspace.openTextDocument(uri);
+  // The file may have changed, or gone, since the step was written.
+  const source = fs.existsSync(step.file)
+    ? await vscode.workspace.openTextDocument(vscode.Uri.file(step.file))
+    : undefined;
+  const now = source && locate(source.getText().split(/\r?\n/), step.anchor, step.startLine, step.endLine);
+  if (now) Object.assign(step, now);
+  step.stale = now ? undefined : source ? 'changed' : 'missing';
+
+  // VS Code shades whatever a card is attached to, so an outdated one goes on a blank page instead.
+  const uri = step.stale ? vscode.Uri.from({ scheme: OUTDATED, path: step.file }) : source!.uri;
+  const document = step.stale ? await vscode.workspace.openTextDocument(uri) : source!;
   const editor = await vscode.window.showTextDocument(document, { preview: true });
   if (current !== step || !tour) return; // superseded or closed while this one opened
-
-  // The file may have changed since the step was written.
-  const now = locate(document.getText().split(/\r?\n/), step.anchor, step.startLine, step.endLine);
-  if (now) Object.assign(step, now);
   const last = document.lineCount;
-  const range = new vscode.Range(
-    Math.min(step.startLine, last) - 1, 0,
-    Math.min(step.endLine, last) - 1, Number.MAX_SAFE_INTEGER
-  );
+  const range = step.stale
+    ? new vscode.Range(0, 0, 0, 0)
+    : new vscode.Range(
+        Math.min(step.startLine, last) - 1, 0,
+        Math.min(step.endLine, last) - 1, Number.MAX_SAFE_INTEGER
+      );
 
   thread?.dispose();
-  shown = range;
+  shown = step.stale ? undefined : range;
   thread = controller.createCommentThread(uri, range, []);
   thread.canReply = false;
   thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;

@@ -37,6 +37,7 @@ export interface CardData {
   total: number;
   next?: string; // the title of the next step
   previous?: string; // and of the one before
+  warning?: string; // why the step may no longer be right
 }
 
 export interface Block {
@@ -122,7 +123,10 @@ const DESIGNS: Record<Style, Design> = {
 };
 
 export function layout(style: Style, data: CardData, accent: string): Block[] {
-  return DESIGNS[style](data, accent || STYLES[style].accent).filter(Boolean) as Block[];
+  const warning: Block | undefined = data.warning
+    ? { kind: 'quote', text: `$(warning)${gap}<b>${data.warning}</b>` }
+    : undefined;
+  return [warning, ...DESIGNS[style](data, accent || STYLES[style].accent)].filter(Boolean) as Block[];
 }
 
 export function toMarkdown(blocks: Block[]): string {

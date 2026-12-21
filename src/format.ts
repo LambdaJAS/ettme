@@ -55,8 +55,12 @@ Write for a small card, with names from the code in backticks. The detail level 
 The user chose ${level.name}: ${level.instructions}
 Add a takeaway only where there is something worth remembering, such as a risk or a design choice.`;
 
-/** Reads and checks a walkthrough folder. Returns every problem found, not only the first. */
-export function load(folder: string, root: string): { tour?: Tour; errors: string[] } {
+/**
+ * Reads and checks a walkthrough folder. Returns every problem found, not only the first.
+ * Code moves on after a walkthrough is written: to replay one, `allowStale` marks the steps that
+ * no longer match instead of rejecting it. A walkthrough an agent has just written gets no such leeway.
+ */
+export function load(folder: string, root: string, allowStale = false): { tour?: Tour; errors: string[] } {
   const errors: string[] = [];
 
   function read<T>(name: string, schema: z.ZodType<T>): T | undefined {
@@ -84,20 +88,24 @@ export function load(folder: string, root: string): { tour?: Tour; errors: strin
     const chapter = read(name, chapterSchema);
     const steps = (chapter?.steps ?? []).flatMap((step, s) => {
       const where = `${name}: steps.${s}`;
-      let file: string;
-      let lines: string[];
+      const named = path.resolve(root, step.file);
+      let file = named;
+      let lines: string[] | undefined;
+      let outside = !isInside(root, named);
       try {
-        file = fs.realpathSync(path.resolve(root, step.file));
-        if (!isInside(root, file)) throw new Error('outside');
-        lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+        file = fs.realpathSync(named);
+        outside = !isInside(root, file);
+        if (!outside) lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
       } catch {
-        errors.push(`${where}.file: "${step.file}" is not a file inside the project`);
-        return [];
+        // Gone, or not a file.
       }
       if (step.endLine < step.startLine) errors.push(`${where}.endLine: is before startLine`);
-      const range = locate(lines, step.anchor, step.startLine, step.endLine);
-      if (!range) errors.push(`${where}.anchor: no line in ${step.file} contains this text`);
-      return [{ ...step, ...range, file }];
+      const range = lines && locate(lines, step.anchor, step.startLine, step.endLine);
+      if (range) return [{ ...step, ...range, file }];
+      if (allowStale && !outside) return [{ ...step, file, stale: lines ? ('changed' as const) : ('missing' as const) }];
+      if (!lines) errors.push(`${where}.file: "${step.file}" is not a file inside the project`);
+      else errors.push(`${where}.anchor: no line in ${step.file} contains this text`);
+      return [];
     });
     return { id: String(i + 1), title: chapter?.title ?? name, steps };
   });

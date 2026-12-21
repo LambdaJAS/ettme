@@ -16,6 +16,7 @@ ettme opens the right file, highlights the section and shows the explanation ben
 - You choose the detail: brief, standard, deep dive, or levels you define.
 - A settings page for levels, card style and colors, with a live preview.
 - Walkthroughs are saved in your project and can be replayed without an agent.
+- If the code has changed since, the affected steps are marked as out of date.
 - No API keys. Your own agent writes the explanations.
 
 ## Requirements

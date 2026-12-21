@@ -35,8 +35,13 @@ export class Outline implements vscode.TreeDataProvider<Node> {
     }
     const item = new vscode.TreeItem(node.title);
     item.id = `${tour!.id}/step-${allSteps(tour!).indexOf(node)}`;
-    const [icon, color] =
-      node === current
+    if (node.stale) {
+      item.description = 'out of date';
+      item.tooltip = node.stale === 'missing' ? 'Its file no longer exists' : 'Its code has changed';
+    }
+    const [icon, color] = node.stale
+      ? ['warning', 'editorWarning.foreground']
+      : node === current
         ? ['arrow-circle-right', 'charts.purple']
         : seen.has(node)
           ? ['pass', 'charts.green']

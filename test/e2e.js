@@ -35,6 +35,7 @@ const addWindow = () => {
 };
 let confirm;
 let hasSaved;
+let outline;
 let saveFails;
 let duringDialog;
 const stored = {};
@@ -44,7 +45,7 @@ const posted = [];
 let receive;
 const vscode = {
   Position, Range,
-  ThemeColor: class {}, ThemeIcon: class {},
+  ThemeColor: class {}, ThemeIcon: class { constructor(id) { this.id = id; } },
   ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
   ConfigurationTarget: { Global: 1 }, ViewColumn: { Active: -1 },
   StatusBarAlignment: { Left: 1 },
@@ -57,6 +58,7 @@ const vscode = {
   TextEditorRevealType: { AtTop: 3 },
   Uri: {
     parse: (s) => s,
+    from: ({ path: p }) => ({ fsPath: p, toString: () => `blank:${p}`, blank: true }),
     file: (p) => ({ fsPath: p, toString: () => p }),
     joinPath: (base, ...parts) => vscode.Uri.file(path.join(base.fsPath, ...parts)),
   },
@@ -75,6 +77,7 @@ const vscode = {
     executeCommand: async (id, key, value) => { executed.push(id); if (key === 'ettme.hasSaved') hasSaved = value; if (id === 'workbench.action.newWindow') addWindow(); },
   },
   workspace: {
+    registerTextDocumentContentProvider: () => disposable,
     getConfiguration: () => ({
       get: (key) => stored[key],
       update: async (key, value) => {
@@ -91,7 +94,7 @@ const vscode = {
     onDidChangeWorkspaceFolders: () => disposable,
     asRelativePath: (p) => path.relative(project, p),
     openTextDocument: async (uri) => {
-      const text = fs.readFileSync(uri.fsPath, 'utf8');
+      const text = uri.blank ? '' : fs.readFileSync(uri.fsPath, 'utf8');
       return { uri, getText: () => text, lineCount: text.split('\n').length };
     },
   },
@@ -112,7 +115,7 @@ const vscode = {
     showErrorMessage: (m) => errors.push(m),
     visibleTextEditors: [],
     createTextEditorDecorationType: () => disposable,
-    createTreeView: () => ({ visible: false, reveal: async () => {}, dispose() {} }),
+    createTreeView: (id, options) => ({ provider: (outline = options.treeDataProvider), visible: false, reveal: async () => {}, dispose() {} }),
     registerTreeDataProvider: () => disposable,
     createStatusBarItem: () => ({ show() {}, dispose() {} }),
     onDidChangeVisibleTextEditors: () => disposable,
@@ -297,6 +300,25 @@ const write = (name, value) => {
 
   // A stray backtick cannot pair with one in another title and set its HTML free.
   assert.strictEqual(sanitize('x `'), 'x \\`');
+
+  // Code moves on: a saved walkthrough still replays, with the steps that no longer match marked.
+  const source = path.join(project, 'a.js');
+  const original = fs.readFileSync(source, 'utf8');
+  fs.writeFileSync(source, original.replace('function one() {', 'function renamed() {'));
+  await commands['ettme.replay'](latest.folder, project);
+  assert(body().includes('This code has changed') && body().includes('### one'));
+  assert(card().uri.blank, 'no code is shown, so none can be shaded');
+  const items = () => outline.getChildren().flatMap((c) => outline.getChildren(c)).map((s) => outline.getTreeItem(s));
+  assert.deepStrictEqual(items().map((i) => i.iconPath.id === 'warning'), [true, false, false]);
+  assert((await show()).error.includes('01.json: steps.0.anchor'), 'an agent gets no such leeway');
+
+  fs.unlinkSync(source);
+  await commands['ettme.replay'](latest.folder, project);
+  assert(body().includes('This file no longer exists'));
+  await commands['ettme.next']();
+  assert(body().includes('### x') && card().uri.blank);
+  fs.writeFileSync(source, original);
+  assert.deepStrictEqual(errors, []);
 
   // Deleting asks first, and closes the walkthrough if it is the one on screen.
   const item = { label: 'T', command: { arguments: [latest.folder, project] } };

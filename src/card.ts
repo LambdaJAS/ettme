@@ -5,6 +5,11 @@ import { Settings } from './settings';
 import { layout, toMarkdown } from './styles';
 import { Step, Tour, chapterOf, nextStep, previousStep, sanitize } from './tour';
 
+const WARNINGS = {
+  changed: 'This code has changed since the walkthrough was written.',
+  missing: 'This file no longer exists.',
+};
+
 export function card(tour: Tour, step: Step, settings: Settings): vscode.Comment {
   const chapter = chapterOf(tour, step);
   const next = nextStep(tour, step);
@@ -27,6 +32,7 @@ export function card(tour: Tour, step: Step, settings: Settings): vscode.Comment
       total: chapter.steps.length,
       next: next && oneLine(next.title),
       previous: previous && oneLine(previous.title),
+      warning: step.stale && WARNINGS[step.stale],
     },
     settings.accentColor
   );

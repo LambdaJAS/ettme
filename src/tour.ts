@@ -7,6 +7,7 @@ export interface Step {
   anchor: string;
   explanation: string;
   takeaway?: string;
+  stale?: 'changed' | 'missing'; // set when the code no longer matches
 }
 
 export interface Chapter {
