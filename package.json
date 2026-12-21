@@ -5,6 +5,10 @@
   "version": "0.1.0",
   "publisher": "ettme",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LambdaJAS/ettme.git"
+  },
   "private": true,
   "icon": "media/icon.png",
   "categories": [

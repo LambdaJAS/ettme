@@ -6,6 +6,7 @@ test/**
 node_modules/**
 .gitignore
 esbuild.js
+media/demo.gif
 tsconfig.json
 package-lock.json
 CLAUDE.md
