@@ -1,0 +1,14 @@
+.github/**
+.vscode/**
+.ettme/**
+src/**
+test/**
+node_modules/**
+.gitignore
+esbuild.js
+tsconfig.json
+package-lock.json
+CLAUDE.md
+IDEA.md
+*.vsix
+**/*.map

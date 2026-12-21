@@ -1,0 +1,209 @@
+{
+  "name": "ettme",
+  "displayName": "ettme",
+  "description": "AI agent code walkthroughs inside VS Code",
+  "version": "0.1.0",
+  "publisher": "ettme",
+  "license": "MIT",
+  "private": true,
+  "icon": "media/icon.png",
+  "categories": [
+    "AI",
+    "Education"
+  ],
+  "keywords": [
+    "mcp",
+    "walkthrough",
+    "code tour",
+    "ai agent",
+    "claude code",
+    "onboarding"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p . && node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "test": "npm run compile && node test/e2e.js",
+    "vscode:prepublish": "tsc -p . && node esbuild.js --production",
+    "package": "vsce package",
+    "install:local": "vsce package --out ettme.vsix && code --install-extension ettme.vsix --force"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.0",
+    "zod": "^4.6.7"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "ettme.prev",
+        "title": "Previous Step",
+        "category": "ettme",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "ettme.next",
+        "title": "Next Step",
+        "category": "ettme",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "ettme.end",
+        "title": "End Walkthrough",
+        "category": "ettme",
+        "icon": "$(close)"
+      },
+      {
+        "command": "ettme.copyConfig",
+        "title": "Copy MCP Config",
+        "category": "ettme",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "ettme.replay",
+        "title": "Replay Walkthrough",
+        "category": "ettme"
+      },
+      {
+        "command": "ettme.delete",
+        "title": "Delete Walkthrough",
+        "category": "ettme",
+        "icon": "$(trash)"
+      }
+    ],
+    "menus": {
+      "comments/commentThread/title": [
+        {
+          "command": "ettme.prev",
+          "group": "navigation@1",
+          "when": "commentController == ettme && commentThread =~ /hasPrev/"
+        },
+        {
+          "command": "ettme.next",
+          "group": "navigation@2",
+          "when": "commentController == ettme && commentThread =~ /hasNext/"
+        },
+        {
+          "command": "ettme.end",
+          "group": "navigation@3",
+          "when": "commentController == ettme"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ettme.prev",
+          "when": "ettme.active"
+        },
+        {
+          "command": "ettme.next",
+          "when": "ettme.active"
+        },
+        {
+          "command": "ettme.end",
+          "when": "ettme.active"
+        },
+        {
+          "command": "ettme.replay",
+          "when": "false"
+        },
+        {
+          "command": "ettme.delete",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ettme.copyConfig",
+          "group": "navigation",
+          "when": "view == ettme.outline"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ettme.delete",
+          "when": "view == ettme.saved && viewItem == walkthrough",
+          "group": "inline"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ettme.next",
+        "key": "alt+]",
+        "when": "ettme.active"
+      },
+      {
+        "command": "ettme.prev",
+        "key": "alt+[",
+        "when": "ettme.active"
+      },
+      {
+        "command": "ettme.end",
+        "key": "escape",
+        "when": "ettme.active && editorTextFocus && !editorHasSelection && !findWidgetVisible && !suggestWidgetVisible"
+      }
+    ],
+    "colors": [
+      {
+        "id": "ettme.highlightBackground",
+        "description": "Background of the current walkthrough step",
+        "defaults": {
+          "dark": "#7c5cff2e",
+          "light": "#7c5cff1f",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "ettme.highlightBorder",
+        "description": "Accent bar of the current walkthrough step",
+        "defaults": {
+          "dark": "#8b6dff",
+          "light": "#6a48e8",
+          "highContrast": "#f38518",
+          "highContrastLight": "#0f4a85"
+        }
+      }
+    ],
+    "views": {
+      "ettme": [
+        {
+          "id": "ettme.outline",
+          "name": "Walkthrough"
+        },
+        {
+          "id": "ettme.saved",
+          "name": "Saved"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "comments.openView": "never"
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ettme",
+          "title": "ettme",
+          "icon": "media/play.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ettme.outline",
+        "contents": "Connect your agent once:\n[Copy MCP config](command:ettme.copyConfig)\n\nThen ask it:\n\"Use ettme to walk me through how X works.\""
+      }
+    ]
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}
