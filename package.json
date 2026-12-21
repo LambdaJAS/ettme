@@ -3,7 +3,7 @@
   "displayName": "ettme",
   "description": "AI agent code walkthroughs inside VS Code",
   "version": "0.1.0",
-  "publisher": "ettme",
+  "publisher": "LambdaJAS",
   "license": "MIT",
   "repository": {
     "type": "git",

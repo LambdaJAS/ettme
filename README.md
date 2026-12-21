@@ -68,6 +68,8 @@ npm run install:local   # build and install it into VS Code
 
 Press `F5` in VS Code to try your changes.
 
+To release, update `CHANGELOG.md`, then run `npm version patch` (or `minor`) and `git push --follow-tags`. GitHub Actions tests, packages and publishes it.
+
 ## License
 
 [MIT](LICENSE)
