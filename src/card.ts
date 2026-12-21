@@ -1,54 +1,39 @@
 // The explanation card shown under the highlighted code.
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { Settings } from './settings';
+import { layout, toMarkdown } from './styles';
 import { Step, Tour, chapterOf, nextStep, previousStep, sanitize } from './tour';
 
-// Comment Markdown allows only a few inline styles, on <span>, in exactly this order.
-const ACCENT = '#8b6dff';
-const MUTED = 'var(--vscode-descriptionForeground)';
-const muted = (text: string) => `<span style="color:${MUTED};">${text}</span>`;
-const pill = (text: string, color: string, background: string) =>
-  `<span style="color:${color};background-color:${background};border-radius:4px;">&nbsp;&nbsp;${text}&nbsp;&nbsp;</span>`;
-
-function button(label: string, command: string, foreground: string, background: string): string {
-  const face = pill(`&nbsp;${label}&nbsp;`, `var(--vscode-${foreground})`, `var(--vscode-${background})`);
-  return `<a href="command:${command}">${face}</a>`;
-}
-
-export function card(tour: Tour, step: Step): vscode.Comment {
+export function card(tour: Tour, step: Step, settings: Settings): vscode.Comment {
   const chapter = chapterOf(tour, step);
-  const position = chapter.steps.indexOf(step) + 1;
   const next = nextStep(tour, step);
-
+  const previous = previousStep(tour, step);
   const relative = path.relative(tour.root, step.file);
   const file = relative.startsWith('..') ? vscode.workspace.asRelativePath(step.file, false) : relative;
-  const lines = step.endLine > step.startLine ? `${step.startLine}–${step.endLine}` : `${step.startLine}`;
 
-  const buttons: string[] = [];
-  if (previousStep(tour, step)) {
-    buttons.push(button('← Back', 'ettme.prev', 'button-secondaryForeground', 'button-secondaryBackground'));
-  }
-  buttons.push(pill(`${position} / ${chapter.steps.length}`, '#ffffff', '#6d4aff'));
-  buttons.push(
-    button(next ? 'Next →' : 'Finish ✓', next ? 'ettme.next' : 'ettme.end', 'button-foreground', 'button-background')
+  // These share a line with other text, where a line break could open a block of its own.
+  const oneLine = (text: string) => sanitize(text.replace(/\s+/g, ' '));
+
+  const blocks = layout(
+    settings.cardStyle,
+    {
+      title: oneLine(step.title),
+      file: sanitize(file).replace(/[*_`[\]]/g, '\\$&'), // __init__.py is a name, not bold
+      lines: step.endLine > step.startLine ? `${step.startLine}–${step.endLine}` : `${step.startLine}`,
+      explanation: sanitize(step.explanation),
+      takeaway: step.takeaway && oneLine(step.takeaway),
+      position: chapter.steps.indexOf(step) + 1,
+      total: chapter.steps.length,
+      next: next && oneLine(next.title),
+      previous: previous && oneLine(previous.title),
+    },
+    settings.accentColor
   );
-  if (next) buttons.push('&nbsp;' + muted(`Up next: ${sanitize(next.title)}`));
 
-  const sections = [
-    `### ${sanitize(step.title)}`,
-    muted(`$(file-code) ${sanitize(file)} : ${lines}`),
-    sanitize(step.explanation),
-  ];
-  if (step.takeaway) {
-    // A quoted block reads as a callout.
-    sections.push(`> <span style="color:${ACCENT};">$(lightbulb) **Takeaway**</span>&nbsp; ${sanitize(step.takeaway)}`);
-  }
-  sections.push(buttons.join('&nbsp;&nbsp;'));
-
-  const body = new vscode.MarkdownString(sections.join('\n\n'), true);
+  const body = new vscode.MarkdownString(toMarkdown(blocks), true);
   body.supportHtml = true;
   body.isTrusted = { enabledCommands: ['ettme.prev', 'ettme.next', 'ettme.end'] };
-
   return {
     body,
     mode: vscode.CommentMode.Preview,

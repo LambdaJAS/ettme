@@ -6,13 +6,17 @@ import { card } from './card';
 import { load } from './format';
 import { Library } from './library';
 import { Outline } from './outline';
+import { openPage, readSettings, refreshPage } from './page';
 import { Request, WindowInfo, ettmeHome } from './registry';
+import { Settings } from './settings';
+import { FILL, STYLES } from './styles';
 import { Step, Tour, locate, nextStep, previousStep } from './tour';
 
 let controller: vscode.CommentController;
 let thread: vscode.CommentThread | undefined;
 let highlight: vscode.TextEditorDecorationType;
 let dim: vscode.TextEditorDecorationType;
+let settings: Settings;
 let outline: Outline;
 let tree: vscode.TreeView<unknown>;
 let library: Library;
@@ -26,16 +30,7 @@ const roots = () =>
 
 export function activate(context: vscode.ExtensionContext): void {
   controller = vscode.comments.createCommentController('ettme', 'ettme');
-  highlight = vscode.window.createTextEditorDecorationType({
-    isWholeLine: true,
-    backgroundColor: new vscode.ThemeColor('ettme.highlightBackground'),
-    borderColor: new vscode.ThemeColor('ettme.highlightBorder'),
-    borderStyle: 'solid',
-    borderWidth: '0 0 0 3px',
-    overviewRulerColor: new vscode.ThemeColor('ettme.highlightBorder'),
-  });
-  // Fading the rest of the file draws the eye to the current step.
-  dim = vscode.window.createTextEditorDecorationType({ opacity: '0.35' });
+  applySettings();
 
   outline = new Outline(() => ({ tour, current, seen }));
   tree = vscode.window.createTreeView('ettme.outline', { treeDataProvider: outline });
@@ -51,8 +46,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     controller,
-    highlight,
-    dim,
+    { dispose: () => [highlight, dim].forEach((d) => d.dispose()) },
     tree,
     bridge,
     vscode.window.registerTreeDataProvider('ettme.saved', library),
@@ -79,11 +73,44 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.env.clipboard.writeText(JSON.stringify(config, null, 2));
       vscode.window.showInformationMessage('MCP config copied. Paste it to your agent and ask it to add the server.');
     }),
-    vscode.window.onDidChangeVisibleTextEditors(decorate)
+    vscode.window.onDidChangeVisibleTextEditors(decorate),
+    vscode.window.onDidChangeActiveColorTheme(applySettings),
+    vscode.commands.registerCommand('ettme.settings', () => openPage(context.extensionUri)),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration('ettme')) return;
+      applySettings();
+      refreshPage();
+    })
   );
 }
 
 export function deactivate(): void {}
+
+/** Picks up the user's settings, at start and whenever they change. */
+function applySettings(): void {
+  settings = readSettings();
+  highlight?.dispose();
+  dim?.dispose();
+  const { HighContrast, HighContrastLight } = vscode.ColorThemeKind;
+  const highContrast = [HighContrast, HighContrastLight].includes(vscode.window.activeColorTheme.kind);
+  // Plain is meant to look like VS Code, and high contrast must stay readable: both use theme
+  // colours, which can also be overridden in workbench.colorCustomizations.
+  const themed = !settings.highlightColor && (settings.cardStyle === 'plain' || highContrast);
+  const own = settings.highlightColor || STYLES[settings.cardStyle].highlight;
+  const color = themed ? new vscode.ThemeColor('ettme.highlightBorder') : own;
+  highlight = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    backgroundColor: themed ? new vscode.ThemeColor('ettme.highlightBackground') : `${own}${FILL}`,
+    borderColor: color,
+    borderStyle: 'solid',
+    borderWidth: `0 0 0 ${settings.highlightBar}px`,
+    overviewRulerColor: color,
+  });
+  // Fading the rest of the file draws the eye to the current step.
+  dim = vscode.window.createTextEditorDecorationType({ opacity: String((100 - settings.fade) / 100) });
+  if (tour && current && thread) thread.comments = [card(tour, current, settings)];
+  decorate();
+}
 
 // VS Code does not expose its window title, so build a recognisable one.
 function windowTitle(): string {
@@ -97,7 +124,12 @@ function windowTitle(): string {
 async function handle(request: Request): Promise<unknown> {
   switch (request.op) {
     case 'describe':
-      return { title: windowTitle(), folders: roots() } satisfies WindowInfo;
+      return {
+        title: windowTitle(),
+        folders: roots(),
+        levels: settings.levels,
+        defaultLevel: settings.defaultLevel,
+      } satisfies WindowInfo;
     case 'show':
       await open(request.folder, request.root);
       return { ok: true };
@@ -174,7 +206,7 @@ async function show(step: Step): Promise<void> {
   thread.contextValue = [previousStep(tour, step) && 'hasPrev', nextStep(tour, step) && 'hasNext']
     .filter(Boolean)
     .join(' ');
-  thread.comments = [card(tour, step)];
+  thread.comments = [card(tour, step, settings)];
   decorate();
 
   // Keep a couple of lines of context above, leaving room for the explanation below.

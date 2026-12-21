@@ -1,6 +1,7 @@
 // What the MCP server and the VS Code windows share: how to find a window and what to ask it.
 import * as os from 'os';
 import * as path from 'path';
+import type { Level } from './settings';
 
 export const ettmeHome = () => process.env.ETTME_HOME ?? path.join(os.homedir(), '.ettme');
 export const windowsDir = () => path.join(ettmeHome(), 'windows');
@@ -14,6 +15,8 @@ export interface WindowEntry {
 export interface WindowInfo {
   title: string;
   folders: string[];
+  levels: Level[];
+  defaultLevel: string;
 }
 
 export type Request =

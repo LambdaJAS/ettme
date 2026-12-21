@@ -80,6 +80,12 @@
         "title": "Delete Walkthrough",
         "category": "ettme",
         "icon": "$(trash)"
+      },
+      {
+        "command": "ettme.settings",
+        "title": "Settings",
+        "category": "ettme",
+        "icon": "$(gear)"
       }
     ],
     "menus": {
@@ -147,33 +153,11 @@
         "when": "ettme.active && editorTextFocus && !editorHasSelection && !findWidgetVisible && !suggestWidgetVisible"
       }
     ],
-    "colors": [
-      {
-        "id": "ettme.highlightBackground",
-        "description": "Background of the current walkthrough step",
-        "defaults": {
-          "dark": "#7c5cff2e",
-          "light": "#7c5cff1f",
-          "highContrast": "#00000000",
-          "highContrastLight": "#00000000"
-        }
-      },
-      {
-        "id": "ettme.highlightBorder",
-        "description": "Accent bar of the current walkthrough step",
-        "defaults": {
-          "dark": "#8b6dff",
-          "light": "#6a48e8",
-          "highContrast": "#f38518",
-          "highContrastLight": "#0f4a85"
-        }
-      }
-    ],
     "views": {
       "ettme": [
         {
           "id": "ettme.connect",
-          "name": "Connect",
+          "name": "Settings and Connections",
           "icon": "$(plug)"
         },
         {
@@ -190,7 +174,10 @@
       ]
     },
     "configurationDefaults": {
-      "comments.openView": "never"
+      "comments.openView": "never",
+      "files.exclude": {
+        "**/.ettme": true
+      }
     },
     "viewsContainers": {
       "activitybar": [
@@ -204,7 +191,7 @@
     "viewsWelcome": [
       {
         "view": "ettme.connect",
-        "contents": "Connect your agent once.\n[Copy MCP config](command:ettme.copyConfig)\nPaste it to your agent and ask it to add the server."
+        "contents": "Connect your agent once.\n[Copy MCP config](command:ettme.copyConfig)\nPaste it to your agent and ask it to add the server.\nChange the card style, colors and detail levels.\n[Open Settings](command:ettme.settings)"
       },
       {
         "view": "ettme.outline",
@@ -214,7 +201,114 @@
       {
         "view": "ettme.outline",
         "when": "!ettme.hasSaved",
-        "contents": "No walkthroughs yet. Add ettme to your agent using Connect, then ask it:\n\n\"Use ettme to walk me through how X works.\""
+        "contents": "No walkthroughs yet. Add ettme to your agent using Settings and Connections, then ask it:\n\n\"Use ettme to walk me through how X works.\""
+      }
+    ],
+    "configuration": {
+      "title": "ettme",
+      "properties": {
+        "ettme.levels": {
+          "scope": "application",
+          "type": "array",
+          "markdownDescription": "Detail levels. Easiest to edit on the page opened by **ettme: Settings**. Empty means Brief, Standard and Deep dive.",
+          "default": [],
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "instructions"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "ettme.defaultLevel": {
+          "scope": "application",
+          "type": "string",
+          "default": "standard",
+          "description": "The id of the level selected to begin with."
+        },
+        "ettme.cardStyle": {
+          "scope": "application",
+          "type": "string",
+          "enum": [
+            "plain",
+            "outline",
+            "print"
+          ],
+          "default": "plain",
+          "description": "Design of the explanation card and highlight.",
+          "enumDescriptions": [
+            "Plain: quiet, like the rest of VS Code",
+            "Outline: the previous, current and next step",
+            "Print: like a technical book"
+          ]
+        },
+        "ettme.accentColor": {
+          "scope": "application",
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6})?$",
+          "default": "",
+          "description": "Accent color of the card, such as #0078d4. Empty uses the style's own."
+        },
+        "ettme.highlightColor": {
+          "scope": "application",
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6})?$",
+          "default": "",
+          "description": "Color of the highlighted code. Empty uses the style's own."
+        },
+        "ettme.highlightBar": {
+          "scope": "application",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8,
+          "default": 3,
+          "description": "Width of the bar beside highlighted code, in pixels."
+        },
+        "ettme.fade": {
+          "scope": "application",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 85,
+          "default": 65,
+          "description": "How far the rest of the file fades, in percent."
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "ettme.highlightBackground",
+        "description": "Background of the current step, in the Plain style and high contrast themes",
+        "defaults": {
+          "dark": "#3b8eea26",
+          "light": "#3b8eea26",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "ettme.highlightBorder",
+        "description": "Bar beside the current step, in the Plain style and high contrast themes",
+        "defaults": {
+          "dark": "#3b8eea",
+          "light": "#3b8eea",
+          "highContrast": "#f38518",
+          "highContrastLight": "#0f4a85"
+        }
       }
     ]
   },

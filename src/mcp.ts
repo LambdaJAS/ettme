@@ -5,10 +5,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { version } from '../package.json';
-import { DETAILS, FORMAT, load, saved } from './format';
+import { format, load, saved } from './format';
 import { isInside } from './paths';
 import { Request, WindowEntry, WindowInfo, windowsDir } from './registry';
-import { Detail } from './tour';
+import { DEFAULTS, Level, Settings } from './settings';
 
 interface Window extends WindowInfo {
   windowId: string;
@@ -89,19 +89,32 @@ const choices = (open: Window[]) => [
 ];
 
 interface Choice {
-  detail: Detail;
+  detail: string;
   window: string;
 }
 
 /** What the user chose for the walkthrough being written. */
-let session: Choice | undefined;
+let session: { window: string; level: Level } | undefined;
 /** Set once the dialog has failed to get an answer, cleared when it works. */
 let dialogFailed = false;
 
+const label = (level: Level) => (level.summary ? `${level.name}: ${level.summary}` : level.name);
+
+type Levels = Pick<Settings, 'levels' | 'defaultLevel'>;
+
+/** The levels of the window most likely to be used: the list is sorted with this project first. */
+const levelsOf = ([first]: Window[]): Levels => (first?.levels?.length ? first : DEFAULTS);
+
+/** By id, or by the name the user said. An id always wins, even over another level's name. */
+const findLevel = ({ levels }: Levels, wanted?: string) =>
+  levels.find((l) => l.id === wanted) ?? levels.find((l) => l.name.toLowerCase() === wanted?.toLowerCase());
+
 /** Puts the two questions to the user in the agent's own dialog, if the client has one. */
-async function askUser(open: Window[], detail?: Detail): Promise<Choice | undefined> {
+async function askUser(open: Window[], detail?: string): Promise<Choice | undefined> {
   if (!server.server.getClientCapabilities()?.elicitation) return undefined;
   const windows = choices(open);
+  const offered = levelsOf(open);
+  const { levels, defaultLevel } = offered;
   try {
     const answer = await server.server.elicitInput(
       {
@@ -112,9 +125,9 @@ async function askUser(open: Window[], detail?: Detail): Promise<Choice | undefi
             detail: {
               type: 'string',
               title: 'How much detail?',
-              enum: Object.keys(DETAILS),
-              enumNames: Object.values(DETAILS).map((d) => d.label),
-              default: detail ?? 'standard',
+              enum: levels.map((l) => l.id),
+              enumNames: levels.map(label),
+              default: findLevel(offered, detail)?.id ?? defaultLevel,
             },
             window: {
               type: 'string',
@@ -130,34 +143,33 @@ async function askUser(open: Window[], detail?: Detail): Promise<Choice | undefi
       { timeout: 10 * 60 * 1000 }
     );
     if (answer.action !== 'accept') return undefined;
-    return { detail: answer.content?.detail as Detail, window: String(answer.content?.window) };
+    return { detail: String(answer.content?.detail), window: String(answer.content?.window) };
   } catch {
     return undefined;
   }
 }
 
-async function startWalkthrough(args: { detail?: Detail; window?: string }) {
+async function startWalkthrough(args: { detail?: string; window?: string }) {
   session = undefined;
   const open = await windows();
+  const offered = levelsOf(open); // taken now, so editing settings meanwhile changes nothing
   const answered = await askUser(open, args.detail);
   // The dialog is always tried first. Answers passed by the agent count only when it has
   // now failed twice, for clients that cannot show one and relay the questions in chat.
-  if (answered) {
-    session = answered;
-  } else if (dialogFailed && args.detail && args.window) {
-    session = { detail: args.detail, window: args.window };
-  }
+  const choice = answered ?? (dialogFailed && args.detail && args.window ? args : undefined);
   dialogFailed = !answered;
+  const level = findLevel(offered, choice?.detail);
 
-  if (!session) {
+  if (!level || !choice?.window) {
     return text({
       ready: false,
       next: 'Ask the user both questions and wait. Then call start_walkthrough again with their answers. Do not choose for them.',
-      details: DETAILS,
+      details: Object.fromEntries(offered.levels.map((l) => [l.id, label(l)])),
       windows: choices(open),
     });
   }
-  return { content: [{ type: 'text' as const, text: `The user chose detail "${session.detail}". Now read the code and write the files.\n\n${FORMAT}` }] };
+  session = { window: choice.window, level };
+  return { content: [{ type: 'text' as const, text: `The user chose detail "${level.name}". Now read the code and write the files.\n\n${format(level)}` }] };
 }
 
 async function showWalkthrough(args: { folder: string }) {
@@ -165,9 +177,9 @@ async function showWalkthrough(args: { folder: string }) {
   const folder = path.resolve(project, args.folder);
   // Check everything first, so VS Code is never opened for a broken walkthrough.
   const { tour, errors } = load(folder, project);
-  if (tour && tour.detail !== session.detail) errors.push(`walkthrough.json: detail: the user chose "${session.detail}"`);
+  if (tour && tour.detail !== session.level.id) errors.push(`walkthrough.json: detail: the user chose "${session.level.id}"`);
   if (!tour || errors.length) {
-    throw new Error(`Not shown. Fix these and call again:\n${errors.join('\n')}\n\n${FORMAT}`);
+    throw new Error(`Not shown. Fix these and call again:\n${errors.join('\n')}\n\n${format(session.level)}`);
   }
   const ignore = path.join(project, '.ettme', '.gitignore');
   if (!fs.existsSync(ignore) && isInside(path.dirname(ignore), folder)) fs.writeFileSync(ignore, '*\n');
@@ -201,7 +213,7 @@ server.registerTool(
     description:
       'Call this first, before reading code. Asks the user how much detail they want and which VS Code window to use, and returns the file format.',
     inputSchema: {
-      detail: z.enum(['brief', 'standard', 'deep']).optional().describe('Only what the user actually said.'),
+      detail: z.string().optional().describe('Only what the user actually said.'),
       window: z.string().optional().describe('Only what the user actually said: a window id, or "new".'),
     },
   },

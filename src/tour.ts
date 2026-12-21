@@ -1,6 +1,4 @@
 // The tour itself. No VS Code imports, so it can be reasoned about on its own.
-export type Detail = 'brief' | 'standard' | 'deep';
-
 export interface Step {
   title: string;
   file: string; // absolute path
@@ -20,7 +18,7 @@ export interface Chapter {
 export interface Tour {
   id: string;
   title: string;
-  detail: Detail;
+  detail: string; // the id of a detail level
   root: string; // the agent's project folder
   chapters: Chapter[];
 }
@@ -69,12 +67,14 @@ export function locate(
 // Left as written: backslash escapes, fenced blocks and inline code spans. Matching escapes
 // first matters, or an escaped backtick would pass for the start of a code span.
 const AS_WRITTEN_OR_UNSAFE =
-  /(\\[\s\S]|^ {0,3}```[^`\n]*\n[\s\S]*?^ {0,3}```[ \t]*$|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`))|&|<|\](?=[(\[:])/gm;
+  /(\\[\s\S]|^ {0,3}```[^`\n]*\n[\s\S]*?^ {0,3}```[ \t]*$|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`))|`+|&|<|\](?=[(\[:])/gm;
 
 /** Agent text may use Markdown, but not links, images or HTML. */
 export function sanitize(markdown: string): string {
   return markdown.replace(AS_WRITTEN_OR_UNSAFE, (match: string, asWritten?: string) => {
     if (asWritten) return asWritten;
+    // A backtick with no partner could pair with one in the next title and uncover its HTML.
+    if (match.startsWith('`')) return match.replace(/`/g, '\\`');
     if (match === '&') return '&amp;';
     return match === '<' ? '&lt;' : ']\\';
   });

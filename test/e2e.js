@@ -35,9 +35,18 @@ const addWindow = () => {
 };
 let confirm;
 let hasSaved;
+let saveFails;
+let duringDialog;
+const stored = {};
+let configChanged;
+let page;
+const posted = [];
+let receive;
 const vscode = {
   Position, Range,
   ThemeColor: class {}, ThemeIcon: class {},
+  ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
+  ConfigurationTarget: { Global: 1 }, ViewColumn: { Active: -1 },
   StatusBarAlignment: { Left: 1 },
   TreeItem: class { constructor(label) { this.label = label; } },
   TreeItemCollapsibleState: { Expanded: 2 },
@@ -46,7 +55,11 @@ const vscode = {
   CommentMode: { Preview: 1 },
   CommentThreadCollapsibleState: { Expanded: 1 },
   TextEditorRevealType: { AtTop: 3 },
-  Uri: { file: (p) => ({ fsPath: p, toString: () => p }) },
+  Uri: {
+    parse: (s) => s,
+    file: (p) => ({ fsPath: p, toString: () => p }),
+    joinPath: (base, ...parts) => vscode.Uri.file(path.join(base.fsPath, ...parts)),
+  },
   comments: {
     createCommentController: () => ({
       dispose() {},
@@ -62,6 +75,16 @@ const vscode = {
     executeCommand: async (id, key, value) => { executed.push(id); if (key === 'ettme.hasSaved') hasSaved = value; if (id === 'workbench.action.newWindow') addWindow(); },
   },
   workspace: {
+    getConfiguration: () => ({
+      get: (key) => stored[key],
+      update: async (key, value) => {
+        if (saveFails) throw new Error('settings.json is read-only');
+        if (value === undefined) delete stored[key];
+        else stored[key] = value;
+        configChanged({ affectsConfiguration: () => true });
+      },
+    }),
+    onDidChangeConfiguration: (fn) => { configChanged = fn; return disposable; },
     fs: { delete: async (uri) => fs.rmSync(uri.fsPath, { recursive: true }) },
     name: 'project',
     workspaceFolders: [{ uri: { fsPath: project } }],
@@ -73,6 +96,18 @@ const vscode = {
     },
   },
   window: {
+    activeColorTheme: { kind: 2 },
+    onDidChangeActiveColorTheme: () => disposable,
+    createWebviewPanel: () => (page = {
+      reveal() {},
+      onDidDispose() {},
+      webview: {
+        cspSource: 'x',
+        asWebviewUri: (uri) => uri,
+        postMessage: (m) => posted.push(m),
+        onDidReceiveMessage: (fn) => { receive = fn; },
+      },
+    }),
     showWarningMessage: async () => confirm,
     showErrorMessage: (m) => errors.push(m),
     visibleTextEditors: [],
@@ -87,7 +122,8 @@ const vscode = {
 const load = Module._load;
 Module._load = (request, ...rest) => (request === 'vscode' ? vscode : load(request, ...rest));
 
-const context = { extensionPath: path.join(__dirname, '..'), subscriptions: [] };
+const root = path.join(__dirname, '..');
+const context = { extensionPath: root, extensionUri: { fsPath: root }, subscriptions: [] };
 require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/tour.ts')], format: 'cjs', outfile: path.join(temp, 'tour.js') });
 require('../out/extension').activate(context);
 
@@ -109,6 +145,7 @@ const write = (name, value) => {
   const client = new Client({ name: 'test', version: '1' }, { capabilities: { elicitation: {} } });
   client.setRequestHandler(ElicitRequestSchema, async (request) => {
     asked.push(request.params.requestedSchema.properties);
+    duringDialog?.();
     return answer;
   });
   await client.connect(new StdioClientTransport({
@@ -177,7 +214,7 @@ const write = (name, value) => {
   assert(!body().includes('](command:') && !body().includes('<a href="command:ettme.end">no'));
   assert(body().includes('`a<b`'));
   await commands['ettme.next']();
-  assert(body().includes('Finish') && body().includes('Takeaway') && body().includes('&lt;this>'));
+  assert(body().includes('Done') && body().includes('Note') && body().includes('&lt;this>'));
   commands['ettme.end']();
 
   const [latest] = await call('get_walkthrough', {});
@@ -202,6 +239,64 @@ const write = (name, value) => {
   for (const code of ['`a<b && c[0](d)`', '``a ` <b>``', '```js\nif (a < b) x[0](1);\n```']) {
     assert.strictEqual(sanitize(code), code);
   }
+
+  // The settings page saves only what differs from the defaults, and applies it at once.
+  commands['ettme.settings']();
+  await receive({ type: 'ready' });
+  const { settings, defaults } = posted.at(-1);
+  assert.deepStrictEqual(settings, defaults);
+  const custom = { id: 'eli5', name: 'Simple', summary: '', instructions: 'Explain it to a beginner.' };
+  await commands['ettme.replay'](latest.folder, project);
+  await commands['ettme.next']();
+  await commands['ettme.next']();
+  assert(body().includes('### two') && body().includes('Step 1 of 1'));
+  await receive({
+    type: 'apply',
+    settings: { ...settings, levels: [custom], cardStyle: 'print', accentColor: '#ffcc00', highlightColor: 'red; }' },
+  });
+  assert.deepStrictEqual(Object.keys(stored).sort(), ['accentColor', 'cardStyle', 'defaultLevel', 'levels']);
+  assert(body().includes('Note.') && body().includes('← x') && body().includes('#ffcc00'));
+  assert(body().includes('&lt;this>'), 'every style keeps the takeaway');
+  assert.strictEqual(posted.at(-1).settings.defaultLevel, 'eli5');
+  // Every style is previewed from the draft, without saving it.
+  await receive({ type: 'preview', settings: { ...settings, fade: 40 } });
+  const { previews } = posted.at(-1);
+  assert.deepStrictEqual(Object.keys(previews), ['plain', 'outline', 'print']);
+  assert(previews.outline.includes('Next step') && previews.plain.includes('opacity:0.6') && !previews.print.includes('command:'));
+  assert.strictEqual(stored.fade, undefined);
+
+  // The agent is offered the new level and told its instructions, without a restart.
+  answer = { action: 'accept', content: { detail: 'eli5', window: asked[0].window.enum[0] } };
+  const started = await client.callTool({ name: 'start_walkthrough', arguments: {} });
+  assert.deepStrictEqual(asked.at(-1).detail.enum, ['eli5']);
+  assert(started.content[0].text.includes(custom.instructions));
+  assert((await show()).error.includes('the user chose "eli5"'));
+  // A walkthrough written at a level that is now gone still replays.
+  await commands['ettme.replay'](latest.folder, project);
+  assert(body().includes('### one'));
+
+  // Text is tidied on saving, and the page is told what was kept.
+  const spaced = { ...custom, instructions: `${custom.instructions}\n ` };
+  await receive({ type: 'apply', settings: { ...settings, levels: [spaced] } });
+  assert.strictEqual(posted.at(-1).type, 'applied');
+  assert.strictEqual(posted.at(-1).settings.levels[0].instructions, custom.instructions);
+  saveFails = true;
+  const before = posted.length;
+  await receive({ type: 'apply', settings });
+  assert(errors.pop().includes('read-only') && posted.length === before);
+  saveFails = false;
+
+  // A level's id wins over another level's name, and the choice survives edits made mid-dialog.
+  stored.levels = [{ ...custom, id: 'first', name: 'second' }, { ...custom, id: 'second', name: 'Other' }];
+  configChanged({ affectsConfiguration: () => true });
+  answer = { action: 'accept', content: { detail: 'second', window: asked[0].window.enum[0] } };
+  duringDialog = () => (stored.levels = [custom]);
+  const chosen = await client.callTool({ name: 'start_walkthrough', arguments: {} });
+  duringDialog = undefined;
+  assert(chosen.content[0].text.includes('"detail": "second"'), chosen.content[0].text);
+
+  // A stray backtick cannot pair with one in another title and set its HTML free.
+  assert.strictEqual(sanitize('x `'), 'x \\`');
 
   // Deleting asks first, and closes the walkthrough if it is the one on screen.
   const item = { label: 'T', command: { arguments: [latest.folder, project] } };

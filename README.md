@@ -13,7 +13,8 @@ ettme opens the right file, highlights the section and shows the explanation ben
 
 - The current section is highlighted and the rest of the file fades.
 - A sidebar outlines the chapters and steps; click any step to jump to it.
-- You choose the detail: brief, standard or deep dive.
+- You choose the detail: brief, standard, deep dive, or levels you define.
+- A settings page for levels, card style and colors, with a live preview.
 - Walkthroughs are saved in your project and can be replayed without an agent.
 - No API keys. Your own agent writes the explanations.
 
@@ -26,7 +27,7 @@ ettme opens the right file, highlights the section and shows the explanation ben
 ## Setup
 
 1. Install ettme and open your project.
-2. Open the ettme sidebar and click **Copy MCP config** under **Connect**.
+2. Open the ettme sidebar and click **Copy MCP config** under **Settings and Connections**.
 3. Paste it to your agent and ask it to add the server.
 
 For Claude Code you can instead run:
@@ -43,9 +44,17 @@ Then ask: *"Use ettme to walk me through how X works."*
 | `Alt+[` | Previous step |
 | `Esc` | End the walkthrough |
 
+## Settings
+
+Click **Open Settings** in the ettme sidebar, or run **ettme: Settings**. Changes are previewed as you make them and take effect when you click **Apply**.
+
+- **Card style:** Plain, Outline or Print, each with its own layout and color.
+- **Color and highlight:** preset or custom colors, the highlight bar, and how much the other code fades.
+- **Detail levels:** add, edit or delete levels, with your own instructions to the agent.
+
 ## Where things live
 
-- `.ettme/walkthroughs/` in your project holds saved walkthroughs. ettme adds a `.gitignore` there; delete it if you want to commit them.
+- `.ettme/walkthroughs/` in your project holds saved walkthroughs. ettme adds a `.gitignore` there; delete it if you want to commit them. The folder is hidden from VS Code's Explorer and search; to show it, set `"files.exclude": { "**/.ettme": false }`.
 - `~/.ettme/` holds the MCP server script and a small file for each open window.
 
 ## Privacy and security

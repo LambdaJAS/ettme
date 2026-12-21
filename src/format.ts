@@ -4,30 +4,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { z } from 'zod';
 import { isInside } from './paths';
-import { Detail, Tour, locate } from './tour';
+import { Level } from './settings';
+import { Tour, locate } from './tour';
 
 export const WALKTHROUGHS = path.join('.ettme', 'walkthroughs');
 
 const text = z.string().trim().min(1);
-/** How much is written on each step. It never changes which code is covered. */
-export const DETAILS: Record<Detail, { label: string; rule: string }> = {
-  brief: {
-    label: 'Brief: what the code does',
-    rule: 'one or two sentences on what the code does.',
-  },
-  standard: {
-    label: 'Standard: what it does and how it connects',
-    rule: 'two to four short bullets on what the code does and how it connects to the rest.',
-  },
-  deep: {
-    label: 'Deep dive: plus why, edge cases and gotchas',
-    rule: 'up to six short bullets on what the code does, how it connects, why it is written that way, edge cases and gotchas.',
-  },
-};
-
 const manifestSchema = z.strictObject({
   title: text,
-  detail: z.enum(['brief', 'standard', 'deep']),
+  detail: text, // any id, so walkthroughs outlive the level they were written at
   chapters: z.array(z.string().regex(/^[\w.-]+\.json$/, 'must be a .json file name in the same folder')).min(1),
 });
 const chapterSchema = z.strictObject({
@@ -47,10 +32,11 @@ const chapterSchema = z.strictObject({
     .min(1),
 });
 
-export const FORMAT = `A walkthrough is a folder ${WALKTHROUGHS}/<short-name>/ in the project root.
+/** The file format, with the instructions of the level the user chose. */
+export const format = (level: Level) => `A walkthrough is a folder ${WALKTHROUGHS}/<short-name>/ in the project root.
 
 walkthrough.json
-{ "title": "How login works", "detail": "standard", "chapters": ["01-request.json", "02-session.json"] }
+{ "title": "How login works", "detail": "${level.id}", "chapters": ["01-request.json", "02-session.json"] }
 
 01-request.json (one file per chapter)
 { "title": "The request", "steps": [ {
@@ -63,10 +49,10 @@ walkthrough.json
   "takeaway": "Optional. The one thing to remember."
 } ] }
 
-Rules: no other fields. detail is required: brief, standard or deep, as chosen by the user. file is relative to the project root.
+Rules: no other fields. detail is required: "${level.id}", as chosen by the user. file is relative to the project root.
 anchor is the exact text of the line at startLine. Keep each step to one idea, ideally under 15 lines.
-Write for a small card, with names from the code in backticks. detail sets how much each explanation says, never which code is covered:
-${Object.entries(DETAILS).map(([name, d]) => `- ${name}: ${d.rule}`).join('\n')}
+Write for a small card, with names from the code in backticks. The detail level sets how much each explanation says, never which code is covered.
+The user chose ${level.name}: ${level.instructions}
 Add a takeaway only where there is something worth remembering, such as a risk or a design choice.`;
 
 /** Reads and checks a walkthrough folder. Returns every problem found, not only the first. */
